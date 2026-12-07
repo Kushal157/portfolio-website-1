@@ -8,6 +8,7 @@ import { MagneticButton } from './components/MagneticButton';
 import { LinkedInOcto, GitHubOcto, ProjectsOcto, AboutOcto, ContactOcto } from './components/DockIcons';
 import { LOCAL_LOTTIE_ICONS } from './components/localIcons';
 import { WaterFrame } from './components/WaterFrame';
+import { HeroParticles } from './components/HeroParticles';
 import {
   Code,
   Sparkles,
@@ -146,10 +147,9 @@ const INITIAL_SITE_DATA = {
     subtitle: 'Creative Developer & Designer',
     description:
       'Crafting unique digital experiences with cutting-edge technologies. Specializing in creating stunning interfaces that blend creativity with functionality.',
-    heroMediaType: 'photo',
-    imageStoragePath: '1774160204389-hero-rdna.ci.webp',
-    imageUrl:
-      'https://vxhoaqghvajsrtsvhksb.supabase.co/storage/v1/object/sign/make-a70c1202-assets/1774160204389-hero-rdna.ci.webp?token=eyJraWQiOiI5ZjJmZDA4OS0xYTgzLTQ3MTQtYjlhYy04NDYzODlmOWI1ZDgiLCJhbGciOiJIUzI1NiJ9.eyJ1cmwiOiJtYWtlLWE3MGMxMjAyLWFzc2V0cy8xNzc0MTYwMjA0Mzg5LWhlcm8tcmRuYS5jaS53ZWJwIiwic2NvcGUiOiJkb3dubG9hZCIsImlhdCI6MTc5MzIwMDA3NSwiZXhwIjoxNzkzODA0ODc1fQ.iBRUh2G8tUHwWDimDnZq0QkBDG_YrVzzYRlHXH_lK50',
+    heroMediaType: 'particles',
+    imageStoragePath: '',
+    imageUrl: '',
   },
   projects: [
     {
@@ -273,7 +273,7 @@ export default function App() {
   const [siteData, setSiteData] = useState(() => {
     if (typeof window !== 'undefined') {
       try {
-        const cached = sessionStorage.getItem('kushal_portfolio_data');
+        const cached = sessionStorage.getItem('kushal_portfolio_data_v2');
         if (cached) {
           const parsed = JSON.parse(cached);
           if (parsed && typeof parsed === 'object') {
@@ -305,6 +305,13 @@ export default function App() {
               cleanProjects = res.data.projects.filter((p: any) => !p._heroProxy);
             }
 
+            // Use instant 3D particle effect instead of legacy slow DNA image
+            const isLegacyDnaImage =
+              res.data.hero?.imageStoragePath === '1774160204389-hero-rdna.ci.webp';
+            const resolvedHeroMediaType = isLegacyDnaImage
+              ? 'particles'
+              : res.data.hero?.heroMediaType || prev.hero.heroMediaType || 'particles';
+
             // Ensure dock icons have local Lottie data attached
             const dockIcons = (Array.isArray(res.data.dockIcons) ? res.data.dockIcons : prev.dockIcons).map(
               (icon: any) => {
@@ -321,14 +328,17 @@ export default function App() {
               hero: {
                 ...prev.hero,
                 ...(res.data.hero || {}),
-                imageUrl: heroSignedUrl || res.data.hero?.imageUrl || prev.hero.imageUrl,
+                heroMediaType: resolvedHeroMediaType,
+                imageUrl: isLegacyDnaImage
+                  ? ''
+                  : heroSignedUrl || res.data.hero?.imageUrl || prev.hero.imageUrl,
               },
               projects: cleanProjects,
               dockIcons,
             };
 
             try {
-              sessionStorage.setItem('kushal_portfolio_data', JSON.stringify(updated));
+              sessionStorage.setItem('kushal_portfolio_data_v2', JSON.stringify(updated));
             } catch (_) {}
 
             return updated;
@@ -489,8 +499,8 @@ export default function App() {
                     </motion.div>
                   </div>
 
-                  {siteData.hero?.heroMediaType === 'video' && siteData.hero?.videoFileName ? (
-                    <div className="flex-1 w-full flex justify-center md:justify-end mt-12 md:mt-0">
+                  <div className="flex-1 w-full flex justify-center md:justify-end mt-12 md:mt-0">
+                    {siteData.hero?.heroMediaType === 'video' && siteData.hero?.videoFileName ? (
                       <div className="relative w-64 h-64 md:w-80 md:h-80 rounded-full overflow-hidden border-2 border-white/10 shadow-2xl shadow-blue-500/20">
                         <video
                           src={`/${siteData.hero.videoFileName}`}
@@ -502,12 +512,14 @@ export default function App() {
                           preload="metadata"
                         />
                       </div>
-                    </div>
-                  ) : siteData.hero?.imageUrl || siteData.hero?.imageStoragePath ? (
-                    <div className="flex-1 w-full flex justify-center md:justify-end mt-12 md:mt-0">
+                    ) : siteData.hero?.heroMediaType === 'photo' &&
+                      (siteData.hero?.imageUrl || siteData.hero?.imageStoragePath) &&
+                      siteData.hero?.imageStoragePath !== '1774160204389-hero-rdna.ci.webp' ? (
                       <WaterFrame imageUrl={siteData.hero.imageUrl || siteData.hero.imageStoragePath} />
-                    </div>
-                  ) : null}
+                    ) : (
+                      <HeroParticles luxeMode={luxeMode} />
+                    )}
+                  </div>
                 </div>
               </section>
 

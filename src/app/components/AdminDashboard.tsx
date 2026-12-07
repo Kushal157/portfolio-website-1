@@ -820,30 +820,36 @@ export function AdminDashboard({
           </div>
 
           <div className="mt-6 p-4 border border-blue-500/20 bg-blue-500/5 rounded-xl">
-            <div className="flex items-center justify-between mb-3">
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
               <label className="block text-sm font-medium text-blue-300">
-                Hero Profile Media
+                Hero Profile Visual
               </label>
-              <div className="flex items-center gap-2">
-                <span className={`text-xs ${formData.hero?.heroMediaType === 'video' ? 'text-gray-500' : 'text-blue-300 font-medium'}`}>Photo</span>
-                <button
-                  type="button"
-                  onClick={() => updateHeroField("heroMediaType", formData.hero?.heroMediaType === 'video' ? 'photo' : 'video')}
-                  className={`relative inline-flex h-5 w-9 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
-                    formData.hero?.heroMediaType === 'video' ? 'bg-blue-600' : 'bg-gray-700'
-                  }`}
-                >
-                  <span
-                    className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${
-                      formData.hero?.heroMediaType === 'video' ? 'translate-x-4' : 'translate-x-0'
-                    }`}
-                  />
-                </button>
-                <span className={`text-xs ${formData.hero?.heroMediaType === 'video' ? 'text-blue-300 font-medium' : 'text-gray-500'}`}>Video</span>
+              <div className="flex items-center gap-1 bg-black/40 p-1 rounded-lg border border-white/10">
+                {(['particles', 'photo', 'video'] as const).map((mode) => {
+                  const active = (formData.hero?.heroMediaType || 'particles') === mode;
+                  return (
+                    <button
+                      key={mode}
+                      type="button"
+                      onClick={() => updateHeroField("heroMediaType", mode)}
+                      className={`px-3 py-1 rounded-md text-xs capitalize transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-blue-600 text-white font-medium'
+                          : 'text-gray-400 hover:text-white'
+                      }`}
+                    >
+                      {mode}
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
-            {formData.hero?.heroMediaType === 'video' ? (
+            {(formData.hero?.heroMediaType || 'particles') === 'particles' ? (
+              <p className="text-xs text-slate-300 leading-relaxed">
+                ✓ Using the interactive 3D Particle Helix + Motion JS visual. Loads in 0ms with zero remote image latency.
+              </p>
+            ) : formData.hero?.heroMediaType === 'video' ? (
               <div>
                 <label className="block text-xs text-gray-400 mb-2">
                   Video filename in /public folder (e.g. about_me.mp4)
