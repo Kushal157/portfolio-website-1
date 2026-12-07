@@ -1,4 +1,4 @@
-import{r as I,j as u}from"./react-core-DoaKO8ol.js";import{c as Se,p as Er,X as Tt,a as St}from"./index-C2lcSGfs.js";import"./framer-CocW3YQT.js";import"./dock-icons-D-wYDhAq.js";/**
+import{r as I,j as u}from"./react-core-DoaKO8ol.js";import{c as Se,p as Er,X as Tt,a as St}from"./index-C-tlkehO.js";import"./framer-DV46M00M.js";import"./dock-icons-D-wYDhAq.js";/**
  * @license lucide-react v0.487.0 - ISC
  *
  * This source code is licensed under the ISC license.

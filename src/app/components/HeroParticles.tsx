@@ -1,82 +1,83 @@
 import React, { useEffect, useRef } from 'react';
-import { motion, useMotionValue, useSpring, useTransform } from 'motion/react';
+import { motion, useMotionValue, useSpring, useScroll, useTransform } from 'motion/react';
 
 interface HeroParticlesProps {
   luxeMode?: 'midnight' | 'aurora';
 }
 
 interface HelixParticle {
-  // Parametric helix coordinates
   t: number;
-  strand: 0 | 1 | 2; // 0 = strand A, 1 = strand B, 2 = ambient orbital
-  baseRadius: number;
-  yOffset: number;
-  phase: number;
+  strand: 0 | 1;
+  yNorm: number;
   size: number;
   colorIndex: 0 | 1 | 2;
-  // Interactive spring displacement
+  jitterPhase: number;
+  jitterAmp: number;
   dx: number;
   dy: number;
   vx: number;
   vy: number;
-  // Orbital-only properties
-  orbitSpeed: number;
-  orbitTilt: number;
+}
+
+interface ConstellationNode {
+  // Normalized 0..1 screen coordinates
+  nx: number;
+  ny: number;
+  z: number; // 0.3 .. 1.0 depth
+  vx: number;
+  vy: number;
+  size: number;
+  colorIndex: 0 | 1 | 2;
+  pulsePhase: number;
+  // Computed screen coords per frame
+  sx: number;
+  sy: number;
+  dx: number;
+  dy: number;
+  pushVx: number;
+  pushVy: number;
 }
 
 interface RungPair {
   t: number;
-  yOffset: number;
-  colorIndex: 0 | 1 | 2;
+  yNorm: number;
+}
+
+interface RippleWave {
+  x: number;
+  y: number;
+  radius: number;
+  maxRadius: number;
+  alpha: number;
 }
 
 export const HeroParticles: React.FC<HeroParticlesProps> = ({ luxeMode = 'midnight' }) => {
-  const containerRef = useRef<HTMLDivElement>(null);
+  const wrapperRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const pointerRef = useRef<{ x: number; y: number; active: boolean }>({
     x: -9999,
     y: -9999,
     active: false,
   });
+  const ripplesRef = useRef<RippleWave[]>([]);
   const luxeModeRef = useRef(luxeMode);
   luxeModeRef.current = luxeMode;
 
-  // Motion JS interactive 3D tilt springs
-  const mouseX = useMotionValue(0);
-  const mouseY = useMotionValue(0);
-  const springConfig = { stiffness: 140, damping: 18, mass: 0.6 };
-  const smoothX = useSpring(mouseX, springConfig);
-  const smoothY = useSpring(mouseY, springConfig);
+  // Motion JS cursor-following ambient spotlight
+  const spotX = useMotionValue(-400);
+  const spotY = useMotionValue(-400);
+  const smoothSpotX = useSpring(spotX, { stiffness: 120, damping: 24, mass: 0.5 });
+  const smoothSpotY = useSpring(spotY, { stiffness: 120, damping: 24, mass: 0.5 });
 
-  const rotateY = useTransform(smoothX, [-0.5, 0.5], [-14, 14]);
-  const rotateX = useTransform(smoothY, [-0.5, 0.5], [14, -14]);
-  const glowX = useTransform(smoothX, [-0.5, 0.5], [-18, 18]);
-  const glowY = useTransform(smoothY, [-0.5, 0.5], [-18, 18]);
-
-  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    const el = containerRef.current;
-    if (!el) return;
-    const rect = el.getBoundingClientRect();
-    const nx = (e.clientX - rect.left) / rect.width - 0.5;
-    const ny = (e.clientY - rect.top) / rect.height - 0.5;
-    mouseX.set(nx);
-    mouseY.set(ny);
-
-    pointerRef.current.x = e.clientX - rect.left;
-    pointerRef.current.y = e.clientY - rect.top;
-    pointerRef.current.active = true;
-  };
-
-  const handlePointerLeave = () => {
-    mouseX.set(0);
-    mouseY.set(0);
-    pointerRef.current.active = false;
-  };
+  // Motion JS scroll-linked parallax depth
+  const { scrollY } = useScroll();
+  const scrollParallaxY = useTransform(scrollY, [0, 700], [0, 110]);
+  const scrollOpacity = useTransform(scrollY, [0, 620], [1, 0.15]);
 
   useEffect(() => {
+    const wrapper = wrapperRef.current;
     const canvas = canvasRef.current;
-    const container = containerRef.current;
-    if (!canvas || !container) return;
+    if (!wrapper || !canvas) return;
 
     const ctx = canvas.getContext('2d', { alpha: true });
     if (!ctx) return;
@@ -85,7 +86,7 @@ export const HeroParticles: React.FC<HeroParticlesProps> = ({ luxeMode = 'midnig
       typeof window !== 'undefined' &&
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
-    // Pre-bake radial glow sprites for zero-cost particle rendering
+    // Pre-bake 32x32 soft radial glow sprites for 60fps additive rendering
     const makeGlowSprite = (innerColor: string, midColor: string) => {
       const sprite = document.createElement('canvas');
       sprite.width = 32;
@@ -94,7 +95,7 @@ export const HeroParticles: React.FC<HeroParticlesProps> = ({ luxeMode = 'midnig
       if (sCtx) {
         const grad = sCtx.createRadialGradient(16, 16, 0, 16, 16, 16);
         grad.addColorStop(0, '#ffffff');
-        grad.addColorStop(0.22, innerColor);
+        grad.addColorStop(0.2, innerColor);
         grad.addColorStop(0.55, midColor);
         grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
         sCtx.fillStyle = grad;
@@ -106,7 +107,7 @@ export const HeroParticles: React.FC<HeroParticlesProps> = ({ luxeMode = 'midnig
     const spritesMidnight = [
       makeGlowSprite('rgba(56, 189, 248, 0.95)', 'rgba(59, 130, 246, 0.35)'), // Cyan-Blue
       makeGlowSprite('rgba(168, 85, 247, 0.95)', 'rgba(139, 92, 246, 0.35)'), // Violet
-      makeGlowSprite('rgba(103, 232, 249, 0.95)', 'rgba(34, 211, 238, 0.35)'), // Bright Aqua
+      makeGlowSprite('rgba(103, 232, 249, 0.95)', 'rgba(34, 211, 238, 0.35)'), // Aqua
     ];
 
     const spritesAurora = [
@@ -115,86 +116,102 @@ export const HeroParticles: React.FC<HeroParticlesProps> = ({ luxeMode = 'midnig
       makeGlowSprite('rgba(56, 189, 248, 0.95)', 'rgba(56, 189, 248, 0.35)'), // Starlight Cyan
     ];
 
-    // Build particles once: 2 helix strands + rung dots + ambient orbitals
-    const particles: HelixParticle[] = [];
+    // 1. Build sculptural 3D DNA-Wave Helix particles
+    const helixParticles: HelixParticle[] = [];
     const rungs: RungPair[] = [];
+    const strandCount = 58;
+    const turns = 2.6;
 
-    const strandPoints = 46;
-    const turns = 2.15;
-
-    for (let i = 0; i < strandPoints; i++) {
-      const progress = i / (strandPoints - 1);
-      const yOffset = (progress - 0.5) * 2.0; // normalized -1 to 1
+    for (let i = 0; i < strandCount; i++) {
+      const progress = i / (strandCount - 1);
+      const yNorm = (progress - 0.5) * 2.0;
       const t = progress * Math.PI * 2 * turns;
 
-      // Strand A
-      particles.push({
+      // Primary Strand A + subtle accompanying micro-particle
+      helixParticles.push({
         t,
         strand: 0,
-        baseRadius: 1,
-        yOffset,
-        phase: 0,
-        size: 1.55 + (i % 3) * 0.25,
-        colorIndex: i % 4 === 0 ? 2 : 0,
+        yNorm,
+        size: 1.7 + (i % 3) * 0.3,
+        colorIndex: i % 5 === 0 ? 2 : 0,
+        jitterPhase: i * 0.7,
+        jitterAmp: 0,
         dx: 0,
         dy: 0,
         vx: 0,
         vy: 0,
-        orbitSpeed: 0,
-        orbitTilt: 0,
       });
 
-      // Strand B (180deg offset)
-      particles.push({
+      // Secondary Strand B (180deg offset)
+      helixParticles.push({
         t: t + Math.PI,
         strand: 1,
-        baseRadius: 1,
-        yOffset,
-        phase: Math.PI,
-        size: 1.55 + ((i + 1) % 3) * 0.25,
-        colorIndex: i % 4 === 0 ? 2 : 1,
+        yNorm,
+        size: 1.7 + ((i + 1) % 3) * 0.3,
+        colorIndex: i % 5 === 0 ? 2 : 1,
+        jitterPhase: i * 0.9,
+        jitterAmp: 0,
         dx: 0,
         dy: 0,
         vx: 0,
         vy: 0,
-        orbitSpeed: 0,
-        orbitTilt: 0,
       });
 
-      // Base-pair rung every 3rd step
-      if (i % 3 === 1 && i > 1 && i < strandPoints - 2) {
-        rungs.push({
-          t,
-          yOffset,
-          colorIndex: i % 2 === 0 ? 0 : 1,
+      // Ethereal mist particles along the helix envelope
+      if (i % 2 === 0) {
+        helixParticles.push({
+          t: t + (i % 4 === 0 ? 0.35 : Math.PI - 0.35),
+          strand: i % 4 === 0 ? 0 : 1,
+          yNorm,
+          size: 0.9 + (i % 3) * 0.25,
+          colorIndex: (i % 3) as 0 | 1 | 2,
+          jitterPhase: i * 1.3,
+          jitterAmp: 14 + (i % 4) * 5,
+          dx: 0,
+          dy: 0,
+          vx: 0,
+          vy: 0,
         });
+      }
+
+      if (i % 3 === 1 && i > 2 && i < strandCount - 3) {
+        rungs.push({ t, yNorm });
       }
     }
 
-    // Ambient quantum orbital particles
-    const ambientCount = 64;
-    for (let i = 0; i < ambientCount; i++) {
-      particles.push({
-        t: (i / ambientCount) * Math.PI * 2,
-        strand: 2,
-        baseRadius: 1.05 + (i % 5) * 0.18,
-        yOffset: ((i * 37) % 100) / 50 - 1,
-        phase: (i * 1.618) % (Math.PI * 2),
-        size: 0.75 + (i % 3) * 0.35,
+    // 2. Build full-screen ambient neural constellation nodes
+    const nodes: ConstellationNode[] = [];
+    const nodeCount = 76;
+    for (let i = 0; i < nodeCount; i++) {
+      // Deterministic pseudo-random spread for zero-jank consistent composition
+      const seedA = Math.sin(i * 12.9898) * 43758.5453;
+      const seedB = Math.sin(i * 78.233) * 24634.6345;
+      const rx = seedA - Math.floor(seedA);
+      const ry = seedB - Math.floor(seedB);
+
+      nodes.push({
+        nx: rx,
+        ny: ry,
+        z: 0.35 + ((i * 19) % 65) / 100,
+        vx: (((i % 7) - 3) * 0.000045) || 0.00003,
+        vy: ((((i * 3) % 7) - 3) * 0.00004) || -0.000025,
+        size: 0.85 + (i % 3) * 0.45,
         colorIndex: (i % 3) as 0 | 1 | 2,
+        pulsePhase: i * 0.65,
+        sx: 0,
+        sy: 0,
         dx: 0,
         dy: 0,
-        vx: 0,
-        vy: 0,
-        orbitSpeed: 0.25 + (i % 4) * 0.12,
-        orbitTilt: ((i % 7) - 3) * 0.12,
+        pushVx: 0,
+        pushVy: 0,
       });
     }
 
-    let width = 320;
-    let height = 320;
+    let width = window.innerWidth;
+    let height = window.innerHeight;
+
     const syncSize = () => {
-      const rect = container.getBoundingClientRect();
+      const rect = wrapper.getBoundingClientRect();
       if (rect.width <= 0 || rect.height <= 0) return;
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       width = rect.width;
@@ -206,25 +223,79 @@ export const HeroParticles: React.FC<HeroParticlesProps> = ({ luxeMode = 'midnig
 
     syncSize();
     const resizeObserver = new ResizeObserver(syncSize);
-    resizeObserver.observe(container);
+    resizeObserver.observe(wrapper);
+
+    // Track pointer smoothly across the entire hero without blocking UI clicks
+    const onPointerMove = (e: PointerEvent) => {
+      const rect = wrapper.getBoundingClientRect();
+      const inside =
+        e.clientX >= rect.left &&
+        e.clientX <= rect.right &&
+        e.clientY >= rect.top &&
+        e.clientY <= rect.bottom;
+
+      if (!inside) {
+        pointerRef.current.active = false;
+        return;
+      }
+
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+      pointerRef.current.x = x;
+      pointerRef.current.y = y;
+      pointerRef.current.active = true;
+
+      spotX.set(x);
+      spotY.set(y);
+    };
+
+    const onPointerDown = (e: PointerEvent) => {
+      // Ignore clicks on buttons/links/dock so UI interactions stay focused
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('button, a, nav')) return;
+
+      const rect = wrapper.getBoundingClientRect();
+      if (
+        e.clientX < rect.left ||
+        e.clientX > rect.right ||
+        e.clientY < rect.top ||
+        e.clientY > rect.bottom
+      ) {
+        return;
+      }
+
+      if (ripplesRef.current.length >= 3) {
+        ripplesRef.current.shift();
+      }
+      ripplesRef.current.push({
+        x: e.clientX - rect.left,
+        y: e.clientY - rect.top,
+        radius: 8,
+        maxRadius: Math.min(width, height) * 0.45,
+        alpha: 0.45,
+      });
+    };
+
+    const onWindowBlur = () => {
+      pointerRef.current.active = false;
+    };
+
+    window.addEventListener('pointermove', onPointerMove, { passive: true });
+    window.addEventListener('pointerdown', onPointerDown, { passive: true });
+    window.addEventListener('blur', onWindowBlur);
 
     let isVisible = true;
     const intersectionObserver = new IntersectionObserver(
       (entries) => {
         isVisible = entries[0]?.isIntersecting ?? true;
       },
-      { threshold: 0.05 },
+      { threshold: 0.02 },
     );
-    intersectionObserver.observe(container);
+    intersectionObserver.observe(wrapper);
 
     let rafId = 0;
     let lastTime = performance.now();
     let elapsed = 0;
-
-    // Pre-computed 28deg diagonal tilt for the DNA helix
-    const tiltAngle = -0.48;
-    const cosTilt = Math.cos(tiltAngle);
-    const sinTilt = Math.sin(tiltAngle);
 
     const renderFrame = (now: number) => {
       rafId = requestAnimationFrame(renderFrame);
@@ -241,28 +312,162 @@ export const HeroParticles: React.FC<HeroParticlesProps> = ({ luxeMode = 'midnig
 
       ctx.clearRect(0, 0, width, height);
 
-      const cx = width * 0.5;
-      const cy = height * 0.5;
-      const helixRadius = width * 0.165;
-      const helixHalfHeight = height * 0.34;
-      const perspective = 520;
-      const spin = elapsed * 0.85;
-
+      const isMobile = width < 768;
       const isAurora = luxeModeRef.current === 'aurora';
       const sprites = isAurora ? spritesAurora : spritesMidnight;
       const ptr = pointerRef.current;
 
-      // Draw glowing base-pair rungs first (behind particles)
-      ctx.lineWidth = 1.15;
+      // Update active click ripples
+      const ripples = ripplesRef.current;
+      for (let r = ripples.length - 1; r >= 0; r--) {
+        const wave = ripples[r];
+        wave.radius += dt * 420;
+        wave.alpha *= Math.pow(0.18, dt);
+        if (wave.radius >= wave.maxRadius || wave.alpha < 0.015) {
+          ripples.splice(r, 1);
+        } else {
+          ctx.beginPath();
+          ctx.arc(wave.x, wave.y, wave.radius, 0, Math.PI * 2);
+          ctx.strokeStyle = isAurora
+            ? `rgba(217, 70, 239, ${wave.alpha.toFixed(3)})`
+            : `rgba(56, 189, 248, ${wave.alpha.toFixed(3)})`;
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+        }
+      }
+
+      // ─── LAYER 1: Full-screen ambient neural constellation ───
+      const mouseConnDist = isMobile ? 120 : 190;
+      const mouseConnDistSq = mouseConnDist * mouseConnDist;
+      const nodeConnDist = isMobile ? 95 : 135;
+      const nodeConnDistSq = nodeConnDist * nodeConnDist;
+
+      for (let i = 0; i < nodes.length; i++) {
+        const n = nodes[i];
+        if (!prefersReducedMotion) {
+          n.nx += n.vx * (dt * 60);
+          n.ny += n.vy * (dt * 60);
+          if (n.nx < -0.04) n.nx = 1.04;
+          if (n.nx > 1.04) n.nx = -0.04;
+          if (n.ny < -0.04) n.ny = 1.04;
+          if (n.ny > 1.04) n.ny = -0.04;
+        }
+
+        // Subtle pointer parallax shift by depth
+        const parallaxX = ptr.active ? ((ptr.x / width) - 0.5) * -28 * n.z : 0;
+        const parallaxY = ptr.active ? ((ptr.y / height) - 0.5) * -22 * n.z : 0;
+
+        let bx = n.nx * width + parallaxX;
+        let by = n.ny * height + parallaxY;
+
+        // Cursor gentle magnetic attraction / swirl
+        if (ptr.active) {
+          const dx = ptr.x - (bx + n.dx);
+          const dy = ptr.y - (by + n.dy);
+          const d2 = dx * dx + dy * dy;
+          if (d2 < 26000 && d2 > 4) {
+            const d = Math.sqrt(d2);
+            const force = ((160 - d) / 160) * 0.45;
+            n.pushVx += (dx / d) * force;
+            n.pushVy += (dy / d) * force;
+          }
+        }
+
+        // Ripple wave push
+        for (let r = 0; r < ripples.length; r++) {
+          const wave = ripples[r];
+          const rx = bx + n.dx - wave.x;
+          const ry = by + n.dy - wave.y;
+          const dist = Math.sqrt(rx * rx + ry * ry);
+          if (Math.abs(dist - wave.radius) < 36 && dist > 1) {
+            n.pushVx += (rx / dist) * 2.6;
+            n.pushVy += (ry / dist) * 2.6;
+          }
+        }
+
+        n.pushVx += -n.dx * 0.04;
+        n.pushVy += -n.dy * 0.04;
+        n.pushVx *= 0.9;
+        n.pushVy *= 0.9;
+        n.dx += n.pushVx;
+        n.dy += n.pushVy;
+
+        n.sx = bx + n.dx;
+        n.sy = by + n.dy;
+      }
+
+      // Draw soft constellation connections (stronger near cursor, subtle across canvas)
+      ctx.lineWidth = 0.85;
+      for (let i = 0; i < nodes.length; i++) {
+        const a = nodes[i];
+        let aMouseFactor = 0;
+        if (ptr.active) {
+          const mdx = a.sx - ptr.x;
+          const mdy = a.sy - ptr.y;
+          const md2 = mdx * mdx + mdy * mdy;
+          if (md2 < mouseConnDistSq) {
+            aMouseFactor = 1 - Math.sqrt(md2) / mouseConnDist;
+            // Subtle filament from node to cursor
+            ctx.strokeStyle = isAurora
+              ? `rgba(216, 180, 254, ${(aMouseFactor * 0.22).toFixed(3)})`
+              : `rgba(56, 189, 248, ${(aMouseFactor * 0.2).toFixed(3)})`;
+            ctx.beginPath();
+            ctx.moveTo(a.sx, a.sy);
+            ctx.lineTo(ptr.x, ptr.y);
+            ctx.stroke();
+          }
+        }
+
+        for (let j = i + 1; j < nodes.length; j++) {
+          const b = nodes[j];
+          const dx = a.sx - b.sx;
+          const dy = a.sy - b.sy;
+          const d2 = dx * dx + dy * dy;
+          if (d2 < nodeConnDistSq) {
+            const distAlpha = 1 - Math.sqrt(d2) / nodeConnDist;
+            const boost = aMouseFactor > 0 ? 0.16 + aMouseFactor * 0.22 : 0.055;
+            const alpha = distAlpha * boost;
+            if (alpha > 0.015) {
+              ctx.strokeStyle = isAurora
+                ? `rgba(167, 139, 250, ${alpha.toFixed(3)})`
+                : `rgba(148, 163, 184, ${alpha.toFixed(3)})`;
+              ctx.beginPath();
+              ctx.moveTo(a.sx, a.sy);
+              ctx.lineTo(b.sx, b.sy);
+              ctx.stroke();
+            }
+          }
+        }
+      }
+
+      // ─── LAYER 2: Sculptural Full-Screen 3D DNA-Wave Ribbon ───
+      // Positioned gracefully on the right side on desktop, softly centered behind on mobile
+      const cx = isMobile ? width * 0.56 : width * 0.74;
+      const cy = isMobile ? height * 0.54 : height * 0.5;
+      const helixRadius = isMobile ? Math.min(width, height) * 0.19 : Math.min(width * 0.125, 175);
+      const helixHalfHeight = isMobile ? height * 0.34 : Math.min(height * 0.44, 420);
+      const perspective = 680;
+      const spin = elapsed * 0.72;
+
+      // Smooth pointer-driven 3D angle tilt
+      const tiltOffset = ptr.active ? ((ptr.x / width) - 0.5) * 0.14 : 0;
+      const tiltAngle = -0.46 + tiltOffset;
+      const cosTilt = Math.cos(tiltAngle);
+      const sinTilt = Math.sin(tiltAngle);
+      const mobileDim = isMobile ? 0.42 : 1;
+
+      // Draw luminous base-pair rungs
+      ctx.lineWidth = 1.2;
       for (let i = 0; i < rungs.length; i++) {
         const r = rungs[i];
+        const waveSway = Math.sin(r.yNorm * 2.1 + elapsed * 0.9) * 18;
         const angleA = r.t + spin;
         const angleB = angleA + Math.PI;
-        const localY = r.yOffset * helixHalfHeight;
+        const localY = r.yNorm * helixHalfHeight;
 
-        const xA0 = Math.cos(angleA) * helixRadius;
+        const xA0 = Math.cos(angleA) * helixRadius + waveSway;
         const zA = Math.sin(angleA) * helixRadius;
-        const xB0 = Math.cos(angleB) * helixRadius;
+        const xB0 = Math.cos(angleB) * helixRadius + waveSway;
         const zB = Math.sin(angleB) * helixRadius;
 
         const rxA = xA0 * cosTilt - localY * sinTilt;
@@ -279,7 +484,7 @@ export const HeroParticles: React.FC<HeroParticlesProps> = ({ luxeMode = 'midnig
         const syB = cy + ryB * scaleB;
 
         const avgDepth = ((zA + zB) * 0.5 + helixRadius) / (helixRadius * 2);
-        const alpha = 0.12 + (1 - avgDepth) * 0.25;
+        const alpha = (0.1 + (1 - avgDepth) * 0.24) * mobileDim;
         ctx.strokeStyle = isAurora
           ? `rgba(216, 180, 254, ${alpha.toFixed(3)})`
           : `rgba(125, 211, 252, ${alpha.toFixed(3)})`;
@@ -290,30 +495,39 @@ export const HeroParticles: React.FC<HeroParticlesProps> = ({ luxeMode = 'midnig
         ctx.stroke();
       }
 
-      // Update and render particles with additive glow blending
+      // Draw glowing particles with additive blending
       ctx.globalCompositeOperation = 'lighter';
-      for (let i = 0; i < particles.length; i++) {
-        const p = particles[i];
-        let lx: number;
-        let ly: number;
-        let lz: number;
 
-        if (p.strand === 2) {
-          // Ambient quantum orbital particle
-          const ang = p.t + elapsed * p.orbitSpeed + p.phase;
-          const orbR = helixRadius * p.baseRadius * 1.26;
-          lx = Math.cos(ang) * orbR;
-          lz = Math.sin(ang) * orbR;
-          ly = p.yOffset * helixHalfHeight * 0.95 + Math.sin(ang * 1.5) * 10;
-        } else {
-          // Helix strand particle
-          const ang = p.t + spin;
-          lx = Math.cos(ang) * helixRadius * p.baseRadius;
-          lz = Math.sin(ang) * helixRadius * p.baseRadius;
-          ly = p.yOffset * helixHalfHeight;
+      // Render ambient constellation nodes as glowing stars
+      for (let i = 0; i < nodes.length; i++) {
+        const n = nodes[i];
+        const pulse = 0.72 + 0.28 * Math.sin(elapsed * 2 + n.pulsePhase);
+        const spriteSize = (n.size * 5.2 + 3) * n.z;
+        ctx.globalAlpha = (0.28 + n.z * 0.45) * pulse;
+        ctx.drawImage(
+          sprites[n.colorIndex],
+          n.sx - spriteSize * 0.5,
+          n.sy - spriteSize * 0.5,
+          spriteSize,
+          spriteSize,
+        );
+      }
+
+      // Render 3D sculptural helix particles
+      for (let i = 0; i < helixParticles.length; i++) {
+        const p = helixParticles[i];
+        const waveSway = Math.sin(p.yNorm * 2.1 + elapsed * 0.9) * 18;
+        const ang = p.t + spin;
+
+        let lx = Math.cos(ang) * helixRadius + waveSway;
+        let lz = Math.sin(ang) * helixRadius;
+        let ly = p.yNorm * helixHalfHeight;
+
+        if (p.jitterAmp > 0) {
+          lx += Math.cos(elapsed * 1.3 + p.jitterPhase) * p.jitterAmp;
+          ly += Math.sin(elapsed * 1.1 + p.jitterPhase) * (p.jitterAmp * 0.65);
         }
 
-        // Apply diagonal helix tilt
         const rx = lx * cosTilt - ly * sinTilt;
         const ry = lx * sinTilt + ly * cosTilt;
 
@@ -321,39 +535,55 @@ export const HeroParticles: React.FC<HeroParticlesProps> = ({ luxeMode = 'midnig
         let px = cx + rx * depthScale;
         let py = cy + ry * depthScale;
 
-        // Interactive cursor repulsion with damped spring return
+        // Interactive cursor wake repulsion
         if (ptr.active) {
           const distX = px + p.dx - ptr.x;
           const distY = py + p.dy - ptr.y;
           const distSq = distX * distX + distY * distY;
-          const radiusLimit = 72;
+          const radiusLimit = 110;
           if (distSq < radiusLimit * radiusLimit && distSq > 0.01) {
             const dist = Math.sqrt(distSq);
-            const push = ((radiusLimit - dist) / radiusLimit) * 3.2;
+            const push = ((radiusLimit - dist) / radiusLimit) * 4.0;
             p.vx += (distX / dist) * push;
             p.vy += (distY / dist) * push;
           }
         }
 
-        // Spring return & damping
-        p.vx += -p.dx * 0.085;
-        p.vy += -p.dy * 0.085;
-        p.vx *= 0.84;
-        p.vy *= 0.84;
+        // Click shockwave impulse
+        for (let r = 0; r < ripples.length; r++) {
+          const wave = ripples[r];
+          const wx = px + p.dx - wave.x;
+          const wy = py + p.dy - wave.y;
+          const dist = Math.sqrt(wx * wx + wy * wy);
+          if (Math.abs(dist - wave.radius) < 42 && dist > 1) {
+            p.vx += (wx / dist) * 4.5;
+            p.vy += (wy / dist) * 4.5;
+          }
+        }
+
+        p.vx += -p.dx * 0.075;
+        p.vy += -p.dy * 0.075;
+        p.vx *= 0.85;
+        p.vy *= 0.85;
         p.dx += p.vx;
         p.dy += p.vy;
 
         px += p.dx;
         py += p.dy;
 
-        // Normalized depth (front = ~1, back = ~0.25)
-        const depthFactor = Math.max(0.25, Math.min(1, 1 - (lz + helixRadius) / (helixRadius * 2.5)));
-        const spriteSize = (p.size * depthScale * 6.5) + 4;
-        const alpha = p.strand === 2 ? depthFactor * 0.68 : 0.35 + depthFactor * 0.65;
+        const depthFactor = Math.max(0.25, Math.min(1, 1 - (lz + helixRadius) / (helixRadius * 2.4)));
+        const spriteSize = p.size * depthScale * 7.2 + 4;
+        const edgeFade = 1 - Math.pow(Math.abs(p.yNorm), 3.4) * 0.65;
+        const alpha = (0.32 + depthFactor * 0.68) * edgeFade * mobileDim;
 
-        ctx.globalAlpha = alpha;
-        const sprite = sprites[p.colorIndex];
-        ctx.drawImage(sprite, px - spriteSize * 0.5, py - spriteSize * 0.5, spriteSize, spriteSize);
+        ctx.globalAlpha = Math.max(0.05, alpha);
+        ctx.drawImage(
+          sprites[p.colorIndex],
+          px - spriteSize * 0.5,
+          py - spriteSize * 0.5,
+          spriteSize,
+          spriteSize,
+        );
       }
 
       ctx.globalCompositeOperation = 'source-over';
@@ -366,87 +596,50 @@ export const HeroParticles: React.FC<HeroParticlesProps> = ({ luxeMode = 'midnig
       cancelAnimationFrame(rafId);
       resizeObserver.disconnect();
       intersectionObserver.disconnect();
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('blur', onWindowBlur);
     };
-  }, []);
+  }, [spotX, spotY]);
 
   const isAurora = luxeMode === 'aurora';
 
   return (
     <motion.div
-      ref={containerRef}
-      initial={{ opacity: 0, scale: 0.86 }}
+      ref={wrapperRef}
+      initial={{ opacity: 0, scale: 0.97 }}
       animate={{ opacity: 1, scale: 1 }}
-      transition={{ type: 'spring', stiffness: 120, damping: 18, delay: 0.15 }}
-      onPointerMove={handlePointerMove}
-      onPointerLeave={handlePointerLeave}
-      onPointerCancel={handlePointerLeave}
-      className="relative flex items-center justify-center w-72 h-72 md:w-96 md:h-96 select-none cursor-crosshair"
-      style={{ perspective: 1000 }}
+      transition={{ duration: 0.75, ease: [0.16, 1, 0.3, 1] }}
+      style={{ y: scrollParallaxY, opacity: scrollOpacity }}
+      className="absolute inset-0 w-full h-full overflow-hidden pointer-events-none select-none z-0"
+      aria-hidden="true"
     >
-      {/* Dynamic reactive ambient halo */}
+      {/* Motion JS interactive cursor spotlight bloom */}
       <motion.div
-        className="absolute inset-[-14%] rounded-full blur-3xl pointer-events-none"
+        className="absolute w-[520px] h-[520px] -ml-[260px] -mt-[260px] rounded-full pointer-events-none blur-3xl opacity-45"
         style={{
-          x: glowX,
-          y: glowY,
+          x: smoothSpotX,
+          y: smoothSpotY,
           background: isAurora
-            ? 'radial-gradient(circle, rgba(217,70,239,0.28) 0%, rgba(139,92,246,0.2) 45%, transparent 72%)'
-            : 'radial-gradient(circle, rgba(56,189,248,0.26) 0%, rgba(139,92,246,0.18) 45%, transparent 72%)',
+            ? 'radial-gradient(circle, rgba(217,70,239,0.22) 0%, rgba(139,92,246,0.1) 45%, transparent 70%)'
+            : 'radial-gradient(circle, rgba(56,189,248,0.2) 0%, rgba(59,130,246,0.08) 45%, transparent 70%)',
         }}
-        animate={{ scale: [0.96, 1.05, 0.96], opacity: [0.65, 0.9, 0.65] }}
-        transition={{ duration: 5, repeat: Infinity, ease: 'easeInOut' }}
       />
 
-      {/* Interactive 3D tilted frame via Motion JS */}
+      {/* Ambient sculptural nebula glow behind the right-side 3D wave */}
       <motion.div
-        className="relative w-full h-full flex items-center justify-center will-change-transform"
-        style={{ rotateX, rotateY, transformStyle: 'preserve-3d' }}
-      >
-        {/* Outer organic spinning liquid energy ring */}
-        <div
-          className={`absolute inset-0 border-[4px] rounded-[38%_62%_55%_45%/45%_38%_62%_55%] animate-[spin_18s_linear_infinite] will-change-transform pointer-events-none ${
-            isAurora
-              ? 'border-fuchsia-400/40 shadow-[0_0_24px_rgba(217,70,239,0.25)]'
-              : 'border-blue-500/40 shadow-[0_0_24px_rgba(59,130,246,0.28)]'
-          }`}
-          style={{ transform: 'translateZ(0)' }}
-        />
+        className="hidden md:block absolute right-[4%] top-1/2 -translate-y-1/2 w-[520px] h-[640px] rounded-full blur-[110px] pointer-events-none"
+        style={{
+          background: isAurora
+            ? 'radial-gradient(circle, rgba(168,85,247,0.22) 0%, rgba(217,70,239,0.12) 45%, transparent 72%)'
+            : 'radial-gradient(circle, rgba(56,189,248,0.18) 0%, rgba(139,92,246,0.12) 45%, transparent 72%)',
+        }}
+        animate={{ scale: [0.96, 1.04, 0.96], opacity: [0.6, 0.85, 0.6] }}
+        transition={{ duration: 7, repeat: Infinity, ease: 'easeInOut' }}
+      />
 
-        {/* Middle counter-spinning ring */}
-        <div
-          className={`absolute inset-[3%] border-[3px] rounded-[55%_45%_38%_62%/62%_55%_45%_38%] animate-[spin_14s_linear_infinite_reverse] will-change-transform pointer-events-none ${
-            isAurora
-              ? 'border-violet-400/45 shadow-[0_0_18px_rgba(139,92,246,0.25)]'
-              : 'border-cyan-400/45 shadow-[0_0_18px_rgba(34,211,238,0.25)]'
-          }`}
-          style={{ transform: 'translateZ(0)' }}
-        />
-
-        {/* Inner crisp ring */}
-        <div
-          className={`absolute inset-[6%] border-[2.5px] rounded-[45%_55%_62%_38%/38%_45%_55%_62%] animate-[spin_10s_linear_infinite] will-change-transform pointer-events-none ${
-            isAurora
-              ? 'border-sky-300/45 shadow-[0_0_18px_rgba(56,189,248,0.25)]'
-              : 'border-[#a5f3fc]/50 shadow-[0_0_18px_rgba(165,243,252,0.28)]'
-          }`}
-          style={{ transform: 'translateZ(0)' }}
-        />
-
-        {/* Central Deep Cosmos Sphere & Real-time Particle Canvas */}
-        <div className="absolute inset-[8%] rounded-full overflow-hidden border border-white/15 shadow-[inset_0_0_40px_rgba(56,189,248,0.18),0_0_32px_rgba(34,211,238,0.22)] bg-[#070b18]/90 z-10">
-          {/* Subtle inner radial sheen */}
-          <div
-            className="absolute inset-0 pointer-events-none"
-            style={{
-              background: isAurora
-                ? 'radial-gradient(circle at 35% 30%, rgba(217,70,239,0.16), rgba(15,23,42,0.88) 72%)'
-                : 'radial-gradient(circle at 35% 30%, rgba(56,189,248,0.15), rgba(7,11,24,0.9) 72%)',
-            }}
-          />
-
-          <canvas ref={canvasRef} className="relative z-10 w-full h-full block" />
-        </div>
-      </motion.div>
+      {/* Full-screen borderless particle canvas */}
+      <canvas ref={canvasRef} className="relative z-10 w-full h-full block" />
     </motion.div>
   );
 };

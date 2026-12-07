@@ -443,85 +443,115 @@ export default function App() {
           {activeSection === 'home' && (
             <div className="min-h-screen">
               {/* Hero Section */}
-              <section className="container mx-auto px-6 min-h-screen flex items-center justify-center relative">
-                <div className="max-w-6xl w-full relative z-10 flex flex-col md:flex-row items-center justify-between gap-12">
-                  <div className="flex-1 md:max-w-2xl">
-                    <motion.h1
-                      initial={{ opacity: 0, y: 20 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{ duration: 0.5, delay: 0.1 }}
-                      className={`text-6xl md:text-8xl lg:text-9xl font-bold mb-6 tracking-tight leading-none ${
-                        isAurora ? 'aurora-gradient-text' : 'text-slate-50'
-                      }`}
-                    >
-                      {siteData.hero.name}
-                    </motion.h1>
+              {(() => {
+                const isVideoHero = siteData.hero?.heroMediaType === 'video' && Boolean(siteData.hero?.videoFileName);
+                const isPhotoHero =
+                  siteData.hero?.heroMediaType === 'photo' &&
+                  Boolean(siteData.hero?.imageUrl || siteData.hero?.imageStoragePath) &&
+                  siteData.hero?.imageStoragePath !== '1774160204389-hero-rdna.ci.webp';
+                const isFullScreenParticles = !isVideoHero && !isPhotoHero;
 
-                    <motion.h2
-                      initial={{ opacity: 0, y: 20 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{ duration: 0.5, delay: 0.2 }}
-                      className="text-2xl md:text-4xl lg:text-5xl mb-8 font-light"
-                      style={{
-                        color: isAurora ? 'var(--aurora-subheading)' : undefined,
-                        transition: 'color 1.5s ease-in-out',
-                      }}
-                    >
-                      {siteData.hero.subtitle}
-                    </motion.h2>
+                return (
+                  <section className="relative w-full min-h-screen flex items-center justify-center overflow-hidden">
+                    {/* Full-Screen Borderless Particle & Motion JS Experience */}
+                    {isFullScreenParticles && <HeroParticles luxeMode={luxeMode} />}
 
-                    <motion.p
-                      initial={{ opacity: 0, y: 20 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{ duration: 0.5, delay: 0.3 }}
-                      className="text-lg md:text-xl max-w-2xl mb-12 leading-relaxed"
-                      style={{
-                        color: isAurora ? 'var(--aurora-body)' : '#CBD5E1',
-                        transition: 'color 1.5s ease-in-out',
-                      }}
-                    >
-                      {siteData.hero.description}
-                    </motion.p>
+                    <div className="container mx-auto px-6 relative z-10 py-24">
+                      <div className="max-w-6xl mx-auto w-full flex flex-col md:flex-row items-center justify-between gap-12">
+                        <div className={isFullScreenParticles ? 'max-w-3xl' : 'flex-1 md:max-w-2xl'}>
+                          {siteData.hero.welcome && (
+                            <motion.div
+                              initial={{ opacity: 0, y: 14 }}
+                              animate={{ opacity: 1, y: 0 }}
+                              transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
+                              className="inline-flex items-center gap-2.5 px-4 py-1.5 rounded-full border border-white/10 bg-white/[0.04] backdrop-blur-md text-xs md:text-sm text-slate-300 font-medium tracking-wide mb-8"
+                            >
+                              <span
+                                className={`w-2 h-2 rounded-full animate-pulse ${
+                                  isAurora ? 'bg-fuchsia-400 shadow-[0_0_8px_#e879f9]' : 'bg-cyan-400 shadow-[0_0_8px_#22d3ee]'
+                                }`}
+                              />
+                              <span>{siteData.hero.welcome}</span>
+                            </motion.div>
+                          )}
 
-                    <motion.div
-                      initial={{ opacity: 0, y: 20 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{ duration: 0.5, delay: 0.4 }}
-                      className="flex flex-wrap gap-4"
-                    >
-                      <MagneticButton variant="primary" onClick={() => setActiveSection('projects')}>
-                        View My Work
-                        <ArrowRight className="w-5 h-5" />
-                      </MagneticButton>
-                      <MagneticButton variant="ghost" onClick={() => setActiveSection('contact')}>
-                        Get in Touch
-                      </MagneticButton>
-                    </motion.div>
-                  </div>
+                          <motion.h1
+                            initial={{ opacity: 0, y: 20, filter: 'blur(8px)' }}
+                            animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+                            transition={{ duration: 0.55, delay: 0.08, ease: [0.16, 1, 0.3, 1] }}
+                            className={`text-6xl sm:text-7xl md:text-8xl lg:text-[7rem] font-bold mb-6 tracking-tight leading-[0.95] ${
+                              isAurora ? 'aurora-gradient-text' : 'text-slate-50'
+                            }`}
+                          >
+                            {siteData.hero.name}
+                          </motion.h1>
 
-                  <div className="flex-1 w-full flex justify-center md:justify-end mt-12 md:mt-0">
-                    {siteData.hero?.heroMediaType === 'video' && siteData.hero?.videoFileName ? (
-                      <div className="relative w-64 h-64 md:w-80 md:h-80 rounded-full overflow-hidden border-2 border-white/10 shadow-2xl shadow-blue-500/20">
-                        <video
-                          src={`/${siteData.hero.videoFileName}`}
-                          className="w-full h-full object-cover"
-                          muted
-                          playsInline
-                          loop
-                          autoPlay
-                          preload="metadata"
-                        />
+                          <motion.h2
+                            initial={{ opacity: 0, y: 18, filter: 'blur(6px)' }}
+                            animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+                            transition={{ duration: 0.55, delay: 0.16, ease: [0.16, 1, 0.3, 1] }}
+                            className="text-2xl md:text-4xl lg:text-5xl mb-7 font-light tracking-tight"
+                            style={{
+                              color: isAurora ? 'var(--aurora-subheading)' : '#E2E8F0',
+                              transition: 'color 1.5s ease-in-out',
+                            }}
+                          >
+                            {siteData.hero.subtitle}
+                          </motion.h2>
+
+                          <motion.p
+                            initial={{ opacity: 0, y: 16 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            transition={{ duration: 0.5, delay: 0.24, ease: [0.16, 1, 0.3, 1] }}
+                            className="text-base md:text-xl max-w-xl mb-11 leading-relaxed"
+                            style={{
+                              color: isAurora ? 'var(--aurora-body)' : '#94A3B8',
+                              transition: 'color 1.5s ease-in-out',
+                            }}
+                          >
+                            {siteData.hero.description}
+                          </motion.p>
+
+                          <motion.div
+                            initial={{ opacity: 0, y: 16 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            transition={{ duration: 0.5, delay: 0.32, ease: [0.16, 1, 0.3, 1] }}
+                            className="flex flex-wrap gap-4"
+                          >
+                            <MagneticButton variant="primary" onClick={() => setActiveSection('projects')}>
+                              View My Work
+                              <ArrowRight className="w-5 h-5" />
+                            </MagneticButton>
+                            <MagneticButton variant="ghost" onClick={() => setActiveSection('contact')}>
+                              Get in Touch
+                            </MagneticButton>
+                          </motion.div>
+                        </div>
+
+                        {!isFullScreenParticles && (
+                          <div className="flex-1 w-full flex justify-center md:justify-end mt-12 md:mt-0">
+                            {isVideoHero ? (
+                              <div className="relative w-64 h-64 md:w-80 md:h-80 rounded-full overflow-hidden border-2 border-white/10 shadow-2xl shadow-blue-500/20">
+                                <video
+                                  src={`/${siteData.hero.videoFileName}`}
+                                  className="w-full h-full object-cover"
+                                  muted
+                                  playsInline
+                                  loop
+                                  autoPlay
+                                  preload="metadata"
+                                />
+                              </div>
+                            ) : (
+                              <WaterFrame imageUrl={siteData.hero.imageUrl || siteData.hero.imageStoragePath} />
+                            )}
+                          </div>
+                        )}
                       </div>
-                    ) : siteData.hero?.heroMediaType === 'photo' &&
-                      (siteData.hero?.imageUrl || siteData.hero?.imageStoragePath) &&
-                      siteData.hero?.imageStoragePath !== '1774160204389-hero-rdna.ci.webp' ? (
-                      <WaterFrame imageUrl={siteData.hero.imageUrl || siteData.hero.imageStoragePath} />
-                    ) : (
-                      <HeroParticles luxeMode={luxeMode} />
-                    )}
-                  </div>
-                </div>
-              </section>
+                    </div>
+                  </section>
+                );
+              })()}
 
               {/* Feature Sections */}
               <section className="container mx-auto px-6 py-28">
